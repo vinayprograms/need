@@ -21,7 +21,7 @@ go install github.com/vinayprograms/need@latest
 
 ### Prerequisites
 
-- Go 1.25.3 or later (ensure `$GOPATH/bin` is in your `PATH`)
+- Go 1.25.9 or later (ensure `$GOPATH/bin` is in your `PATH`)
 
 ## Quick Start
 
