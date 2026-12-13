@@ -256,10 +256,10 @@ The `-f` / `--file` flag overrides this discovery.
 
 ### Version Information
 
-Version and commit are embedded at build time via `-ldflags`:
+The module version and revision are read from Go build information when available. They can be overridden at build time via `-ldflags`:
 
 ```bash
-go build -ldflags "-X main.version=v1.0.0 -X main.commit=abc123" ./cmd/need
+go build -ldflags "-X github.com/vinayprograms/need/cmd/need/cli.version=v1.0.0 -X github.com/vinayprograms/need/cmd/need/cli.commit=abc123" .
 ```
 
 ### Shell Completions (`completions/`)

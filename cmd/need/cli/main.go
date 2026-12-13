@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"time"
 
 	"github.com/vinayprograms/need/internal/ast"
@@ -57,6 +58,24 @@ type flags struct {
 	debugPlan     bool // Debug: dump build planning (target matching)
 }
 
+func buildVersion(version, commit string, info *debug.BuildInfo) (string, string) {
+	if info == nil {
+		return version, commit
+	}
+	if version == "dev" && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		version = info.Main.Version
+	}
+	if commit == "unknown" {
+		for _, setting := range info.Settings {
+			if setting.Key == "vcs.revision" && setting.Value != "" {
+				commit = setting.Value
+				break
+			}
+		}
+	}
+	return version, commit
+}
+
 func Main() {
 	// Initialize error package file reader for source context
 	initFileReader()
@@ -76,6 +95,8 @@ func Run(args []string) int {
 	}
 
 	if f.showVersion {
+		info, _ := debug.ReadBuildInfo()
+		version, commit := buildVersion(version, commit, info)
 		fmt.Printf("need %s (%s)\n", version, commit)
 		return exitSuccess
 	}

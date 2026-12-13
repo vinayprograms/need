@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -273,6 +274,33 @@ func TestRunHelp(t *testing.T) {
 	exitCode := Run([]string{"--help"})
 	if exitCode != exitSuccess {
 		t.Errorf("exit code = %d, want %d", exitCode, exitSuccess)
+	}
+}
+
+func TestBuildVersion(t *testing.T) {
+	tests := []struct {
+		name       string
+		version    string
+		commit     string
+		info       *debug.BuildInfo
+		want       string
+		wantCommit string
+	}{
+		{"no build info", "dev", "unknown", nil, "dev", "unknown"},
+		{"tagged module", "dev", "unknown", &debug.BuildInfo{Main: debug.Module{Version: "v0.1.4"}}, "v0.1.4", "unknown"},
+		{"pseudo version", "dev", "unknown", &debug.BuildInfo{Main: debug.Module{Version: "v0.0.0-20260101000000-abcdef123456"}}, "v0.0.0-20260101000000-abcdef123456", "unknown"},
+		{"development module", "dev", "unknown", &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, "dev", "unknown"},
+		{"empty version", "dev", "unknown", &debug.BuildInfo{}, "dev", "unknown"},
+		{"revision", "dev", "unknown", &debug.BuildInfo{Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "abc123"}}}, "dev", "abc123"},
+		{"explicit values", "v1.2.3", "explicit", &debug.BuildInfo{Main: debug.Module{Version: "v0.1.4"}, Settings: []debug.BuildSetting{{Key: "vcs.revision", Value: "abc123"}}}, "v1.2.3", "explicit"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotVersion, gotCommit := buildVersion(test.version, test.commit, test.info)
+			if gotVersion != test.want || gotCommit != test.wantCommit {
+				t.Errorf("buildVersion() = %q, %q; want %q, %q", gotVersion, gotCommit, test.want, test.wantCommit)
+			}
+		})
 	}
 }
 

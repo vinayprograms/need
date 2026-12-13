@@ -65,7 +65,7 @@ commit = shell(git rev-parse --short HEAD 2>/dev/null || echo unknown)
     .after: {build_dir}/
     block:
         echo "Building {binary}..."
-        go build -ldflags "{ldflags:raw} -X main.version={version} -X main.commit={commit}" -o {target} .
+        go build -ldflags "{ldflags:raw} -X github.com/vinayprograms/need/cmd/need/cli.version={version} -X github.com/vinayprograms/need/cmd/need/cli.commit={commit}" -o {target} .
         echo "Built {target}"
 
 # ====================
