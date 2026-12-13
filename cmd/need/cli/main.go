@@ -97,7 +97,11 @@ func Run(args []string) int {
 	if f.showVersion {
 		info, _ := debug.ReadBuildInfo()
 		version, commit := buildVersion(version, commit, info)
-		fmt.Printf("need %s (%s)\n", version, commit)
+		if commit == "" || commit == "unknown" {
+			fmt.Printf("need %s\n", version)
+		} else {
+			fmt.Printf("need %s (%s)\n", version, commit)
+		}
 		return exitSuccess
 	}
 

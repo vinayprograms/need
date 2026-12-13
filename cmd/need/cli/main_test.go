@@ -305,9 +305,30 @@ func TestBuildVersion(t *testing.T) {
 }
 
 func TestRunVersion(t *testing.T) {
-	exitCode := Run([]string{"--version"})
-	if exitCode != exitSuccess {
-		t.Errorf("exit code = %d, want %d", exitCode, exitSuccess)
+	originalVersion, originalCommit := version, commit
+	t.Cleanup(func() { version, commit = originalVersion, originalCommit })
+	version = "v1.2.3"
+	for _, test := range []struct {
+		name   string
+		flag   string
+		commit string
+		want   string
+	}{
+		{"unknown revision", "--version", "unknown", "need v1.2.3\n"},
+		{"empty revision", "-V", "", "need v1.2.3\n"},
+		{"known revision", "--version", "abc123", "need v1.2.3 (abc123)\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			commit = test.commit
+			var exitCode int
+			output := captureOutput(func() { exitCode = Run([]string{test.flag}) })
+			if exitCode != exitSuccess {
+				t.Errorf("exit code = %d, want %d", exitCode, exitSuccess)
+			}
+			if output != test.want {
+				t.Errorf("output = %q, want %q", output, test.want)
+			}
+		})
 	}
 }
 
