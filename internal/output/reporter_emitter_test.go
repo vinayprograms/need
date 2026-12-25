@@ -3,6 +3,7 @@ package output
 import (
 	"bytes"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -18,9 +19,16 @@ func TestEmitterBackedNormalReporter_BuildStarted(t *testing.T) {
 	var buf bytes.Buffer
 	r := NewEmitterBackedNormalReporter(&buf, WriterConfig{Color: "never", Verbose: true})
 
-	r.BuildStarted("build/app")
+	r.SetTotal(2)
+	var wg sync.WaitGroup
+	wg.Go(func() { r.BuildStarted("build/app") })
+	wg.Go(func() { r.BuildStarted("build/lib") })
+	wg.Wait()
 
 	got := buf.String()
+	if !strings.HasPrefix(got, "[1/2]") || !strings.Contains(got, "\n[2/2]") {
+		t.Errorf("unexpected progress: %q", got)
+	}
 	if !strings.Contains(got, "build/app") {
 		t.Errorf("BuildStarted output should contain target name, got: %q", got)
 	}
