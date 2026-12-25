@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/vinayprograms/need/internal/ast"
@@ -73,7 +74,12 @@ type Executor struct {
 	emitter      *output.Emitter           // Event emitter for output system
 	target       string                    // Current target being built (for event context)
 	runtimeEnv   environ.RuntimeEnvironment // Runtime environment for execution (docker, nix, etc.)
-	envReady     bool                      // Track if runtime environment is ready
+	runtimeInit  *runtimeInit              // Shared by concurrent recipes
+}
+
+type runtimeInit struct {
+	mu    sync.Mutex
+	ready bool
 }
 
 // NewExecutor creates a new Executor with the given configuration.
@@ -112,6 +118,7 @@ func (e *Executor) SetTarget(target string) {
 // When set, commands will be executed inside the container.
 func (e *Executor) SetRuntimeEnv(runtimeEnv environ.RuntimeEnvironment) {
 	e.runtimeEnv = runtimeEnv
+	e.runtimeInit = &runtimeInit{}
 }
 
 // HasRuntimeEnv returns true if a container environment is configured.
@@ -121,7 +128,12 @@ func (e *Executor) HasRuntimeEnv() bool {
 
 // EnsureRuntimeReady builds the container image if not already built.
 func (e *Executor) EnsureRuntimeReady(ctx context.Context) error {
-	if e.runtimeEnv == nil || e.envReady {
+	if e.runtimeEnv == nil {
+		return nil
+	}
+	e.runtimeInit.mu.Lock()
+	defer e.runtimeInit.mu.Unlock()
+	if e.runtimeInit.ready {
 		return nil
 	}
 	// Use verbose output if not quiet mode
@@ -132,7 +144,7 @@ func (e *Executor) EnsureRuntimeReady(ctx context.Context) error {
 	if err := e.runtimeEnv.EnsureReady(ctx, output); err != nil {
 		return fmt.Errorf("failed to prepare runtime environment: %w", err)
 	}
-	e.envReady = true
+	e.runtimeInit.ready = true
 	return nil
 }
 
@@ -457,9 +469,6 @@ func (e *Executor) ExecuteRecipe(recipe *ast.Recipe, cmdCtx *eval.CommandContext
 	// Get the target for event context
 	target, _ := cmdCtx.Get("target")
 
-	// Set target on executor for event emission
-	e.target = target
-
 	// Determine the shell to use
 	shell := e.config.Shell
 	if recipe.Directives.Shell != nil {
@@ -472,14 +481,11 @@ func (e *Executor) ExecuteRecipe(recipe *ast.Recipe, cmdCtx *eval.CommandContext
 		shell = shellVal
 	}
 
-	// Create executor with recipe-specific shell
-	recipeExec := e
+	// Parallel recipes share the runtime but need their own target and shell.
+	recipeExec := *e
+	recipeExec.target = target
 	if shell != e.config.Shell {
-		recipeCfg := e.config.WithOverride(shell)
-		recipeExec = NewExecutor(recipeCfg)
-		recipeExec.output = e.output
-		recipeExec.emitter = e.emitter
-		recipeExec.target = target
+		recipeExec.config = e.config.WithOverride(shell)
 	}
 
 	// Check .requires directive - verify required binaries exist and versions match

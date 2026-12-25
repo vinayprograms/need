@@ -2,11 +2,16 @@ package executor
 
 import (
 	"bytes"
+	"context"
+	"io"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/vinayprograms/need/internal/ast"
+	"github.com/vinayprograms/need/internal/environ"
 	"github.com/vinayprograms/need/internal/eval"
 )
 
@@ -223,6 +228,45 @@ echo after`
 // ----------------------------------------------------------------------------
 // Recipe Execution Tests
 // ----------------------------------------------------------------------------
+
+type countingRuntime struct {
+	environ.RuntimeEnvironment
+	setups atomic.Int32
+}
+
+func (r *countingRuntime) RuntimeName() string { return "test" }
+
+func (r *countingRuntime) EnsureReady(context.Context, io.Writer) error {
+	r.setups.Add(1)
+	return nil
+}
+
+func (r *countingRuntime) RunCommand(context.Context, []string) (*environ.RunResult, error) {
+	return &environ.RunResult{}, nil
+}
+
+func TestParallelRecipesIsolateTargetsAndShareRuntime(t *testing.T) {
+	rt := &countingRuntime{}
+	exec := NewExecutor(NewShellConfig())
+	exec.SetRuntimeEnv(rt)
+	exec.SetTarget("parent")
+	recipe := &ast.Recipe{Commands: []ast.Command{
+		&ast.LineCommand{Parts: []ast.CommandPart{&ast.LiteralCommand{Text: "true"}}},
+	}}
+	var wg sync.WaitGroup
+	for _, target := range []string{"a", "b"} {
+		wg.Go(func() {
+			ctx := eval.NewCommandContext(eval.NewContext(), target, nil)
+			if _, err := exec.ExecuteRecipe(recipe, ctx); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if exec.target != "parent" || rt.setups.Load() != 1 {
+		t.Fatalf("target = %q, setups = %d, want parent and 1", exec.target, rt.setups.Load())
+	}
+}
 
 func TestExecuteRecipe_SingleLineCommand(t *testing.T) {
 	cfg := NewShellConfig()

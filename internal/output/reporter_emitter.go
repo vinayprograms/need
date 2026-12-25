@@ -2,6 +2,7 @@ package output
 
 import (
 	"io"
+	"sync"
 	"time"
 )
 
@@ -10,6 +11,7 @@ import (
 // output handling across CLI, TUI, and headless modes.
 type EmitterBackedNormalReporter struct {
 	emitter *Emitter
+	mu      sync.Mutex
 	index   int
 	total   int
 }
@@ -26,11 +28,15 @@ func NewEmitterBackedNormalReporter(w io.Writer, config WriterConfig) *EmitterBa
 
 // SetTotal sets the total number of targets for progress display.
 func (r *EmitterBackedNormalReporter) SetTotal(total int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.total = total
 }
 
 // BuildStarted is called when a target build begins.
 func (r *EmitterBackedNormalReporter) BuildStarted(target string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.index++
 	r.emitter.TargetStarted(target, r.index, r.total)
 }
