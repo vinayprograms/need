@@ -112,16 +112,21 @@ func (s *Scheduler) ExecuteWithCallback(tasks []planner.BuildTask, ctxFactory Co
 	ready := make(chan *planner.BuildTask, len(tasks))
 	done := make(chan string, len(tasks))
 
-	// Count pending dependencies for each task
+	// Both kinds of prerequisites must finish before a task starts. Count
+	// each scheduled target once, even if it appears in both lists.
+	prereqs := make(map[string]map[string]bool, len(tasks))
 	pendingDeps := make(map[string]int)
 	for _, t := range tasks {
-		count := 0
-		for _, dep := range t.Dependencies {
-			if _, ok := taskMap[dep]; ok {
-				count++
+		deps := make(map[string]bool)
+		for _, group := range [][]string{t.Dependencies, t.OrderOnlyDeps} {
+			for _, dep := range group {
+				if _, ok := taskMap[dep]; ok {
+					deps[dep] = true
+				}
 			}
 		}
-		pendingDeps[t.Target] = count
+		prereqs[t.Target] = deps
+		pendingDeps[t.Target] = len(deps)
 	}
 
 	// Queue tasks with no dependencies
@@ -153,7 +158,7 @@ func (s *Scheduler) ExecuteWithCallback(tasks []planner.BuildTask, ctxFactory Co
 
 				// Check if any dependency failed
 				depFailed := false
-				for _, dep := range task.Dependencies {
+				for dep := range prereqs[task.Target] {
 					if failed[dep] {
 						depFailed = true
 						break
@@ -218,14 +223,10 @@ func (s *Scheduler) ExecuteWithCallback(tasks []planner.BuildTask, ctxFactory Co
 					continue // Already queued
 				}
 
-				// Decrement pending count if this was a dependency
-				for _, dep := range t.Dependencies {
-					if dep == target {
-						pendingDeps[t.Target]--
-						if pendingDeps[t.Target] == 0 {
-							ready <- taskMap[t.Target]
-						}
-						break
+				if prereqs[t.Target][target] {
+					pendingDeps[t.Target]--
+					if pendingDeps[t.Target] == 0 {
+						ready <- taskMap[t.Target]
 					}
 				}
 			}
