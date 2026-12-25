@@ -1,0 +1,52 @@
+name: Go CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: go-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [Build and vet, Tests, Race detector]
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - name: Install verified Go 1.25.9
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o go.tar.gz https://dl.google.com/go/go1.25.9.linux-amd64.tar.gz
+          echo '00859d7bd6defe8bf84d9db9e57b9a4467b2887c18cd93ae7460e713db774bc1  go.tar.gz' | sha256sum -c -
+          tar -xzf go.tar.gz
+          echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+      - name: Fetch the public commit without credentials
+        run: |
+          git init -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          go version
+      - name: Build and vet
+        if: matrix.check == 'Build and vet'
+        run: |
+          go build ./...
+          go vet ./...
+      - name: Unit and integration tests
+        if: matrix.check == 'Tests'
+        run: go test -count=1 -timeout=12m ./...
+      - name: Race detector
+        if: matrix.check == 'Race detector'
+        run: go test -race -count=1 -timeout=12m ./internal/... ./cmd/...
