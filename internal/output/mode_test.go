@@ -120,6 +120,7 @@ func TestDetectOutputMode_DumbTerminal(t *testing.T) {
 
 	os.Unsetenv("NEED_OUTPUT_MODE")
 	os.Unsetenv("CI")
+	t.Setenv("GITHUB_ACTIONS", "")
 	os.Setenv("TERM", "dumb")
 
 	got := DetectOutputMode()
@@ -146,6 +147,7 @@ func TestDetectOutputMode_NonTTYWithoutCI(t *testing.T) {
 
 	os.Unsetenv("NEED_OUTPUT_MODE")
 	os.Unsetenv("CI")
+	t.Setenv("GITHUB_ACTIONS", "")
 	os.Setenv("TERM", "xterm-256color")
 
 	got := DetectOutputMode()

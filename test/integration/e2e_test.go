@@ -117,7 +117,7 @@ else
 end
 
 app: main.c
-	gcc {cflags} -o {target} {in}
+	gcc {cflags:raw} -o {target} {in}
 `)
 
 	// Build should succeed regardless of platform
@@ -385,7 +385,7 @@ cflags = -Wall -O2
 	h.WriteFile("Needfile", `.include: ./common.need
 
 app: main.c
-	{cc} {cflags} -o {target} {in}
+	{cc} {cflags:raw} -o {target} {in}
 `)
 
 	h.WriteFile("main.c", `#include <stdio.h>
