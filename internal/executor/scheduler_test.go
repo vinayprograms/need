@@ -339,6 +339,23 @@ func TestScheduler_FailureCancellation(t *testing.T) {
 	}
 }
 
+func TestScheduler_OrderOnlyDeps(t *testing.T) {
+	// One worker makes the queue order deterministic. Put the consumer
+	// first so the test cannot pass just because of input order.
+	sched := NewScheduler(nil, 1)
+	tasks := []planner.BuildTask{
+		{Target: "app", OrderOnlyDeps: []string{"build/"}},
+		{Target: "build/"},
+	}
+	var starts []string
+	sched.ExecuteWithCallback(tasks, nil, func(target string) {
+		starts = append(starts, target)
+	})
+	if len(starts) != 2 || starts[0] != "build/" || starts[1] != "app" {
+		t.Fatalf("expected build/ before app, got %v", starts)
+	}
+}
+
 func TestScheduler_NoRecipe(t *testing.T) {
 	cfg := NewShellConfig()
 	exec := NewExecutor(cfg)
@@ -532,6 +549,7 @@ func TestScheduler_KeepGoing_SkipsDependentTasks(t *testing.T) {
 			Recipe:       makeEchoRecipe("dependent"),
 			Reason:       planner.BuildReasonTargetMissing,
 		},
+		{Target: "after.txt", OrderOnlyDeps: []string{"fail.txt"}},
 	}
 
 	results := sched.Execute(tasks, func(target string) *eval.CommandContext {
@@ -545,6 +563,9 @@ func TestScheduler_KeepGoing_SkipsDependentTasks(t *testing.T) {
 	}
 	if !depTask.Skipped {
 		t.Error("dependent.txt should be skipped due to failed dependency")
+	}
+	if after := findResult(results, "after.txt"); after == nil || !after.Skipped {
+		t.Error("after.txt should be skipped due to failed order-only dependency")
 	}
 }
 
